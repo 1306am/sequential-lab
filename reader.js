@@ -76,11 +76,34 @@
     const counter=document.createElement('span'),hint=document.createElement('span');
     hint.textContent='ARRASTRA UNA ESQUINA O USA LAS FLECHAS PARA HOJEAR';
     const fs=document.createElement('button');fs.className='seq-fs';fs.textContent='⛶ Pantalla completa';
+    const autoplayControls=document.createElement('div');
+    autoplayControls.className='seq-autoplay-controls';
+    const autoplayButton=document.createElement('button');
+    autoplayButton.type='button';
+    autoplayButton.className='seq-autoplay-toggle';
+    autoplayButton.textContent='▶ Reproducir en loop';
+    autoplayButton.setAttribute('aria-label','Iniciar recorrido automático infinito');
+    const autoplayStop=document.createElement('button');
+    autoplayStop.type='button';
+    autoplayStop.className='seq-autoplay-stop';
+    autoplayStop.textContent='■';
+    autoplayStop.title='Detener y volver a portada';
+    autoplayStop.setAttribute('aria-label','Detener recorrido y volver a portada');
+    autoplayStop.hidden=true;
+    const autoplayDuration=document.createElement('label');
+    autoplayDuration.className='seq-autoplay-duration';
+    autoplayDuration.textContent='Segundos por apertura';
+    const autoplaySeconds=document.createElement('input');
+    autoplaySeconds.type='number';autoplaySeconds.min='2';autoplaySeconds.max='60';
+    autoplaySeconds.step='1';autoplaySeconds.value='5';
+    autoplaySeconds.setAttribute('aria-label','Segundos por apertura del cómic');
+    autoplayDuration.appendChild(autoplaySeconds);
+    autoplayControls.append(autoplayButton,autoplayStop,autoplayDuration);
     const videoExportButton=document.createElement('button');
     videoExportButton.type='button';
     videoExportButton.className='seq-export-video-trigger';
     videoExportButton.textContent='⏺ Exportar video';
-    footer.append(counter,hint,videoExportButton,fs);
+    footer.append(counter,hint,autoplayControls,videoExportButton,fs);
     root.append(head,main,footer);
 
     if(!window.St||!window.St.PageFlip){
@@ -396,6 +419,111 @@
     window.addEventListener('resize',onResize);
     document.addEventListener('visibilitychange',onVisibility);
 
+    // An infinite slideshow for classroom exhibitions; it only changes the
+    // reader's page position. Exported video files remain finite recordings.
+    let autoPlaying=false,autoPaused=false,autoToken=0,autoTask=null;
+    function updateAutoControls(){
+      autoplayButton.textContent=autoPlaying?'⏸ Pausar':autoPaused?'▶ Continuar':'▶ Reproducir en loop';
+      autoplayButton.setAttribute('aria-label',autoPlaying?'Pausar recorrido automático':autoPaused?'Continuar recorrido automático':'Iniciar recorrido automático infinito');
+      autoplayStop.hidden=!autoPlaying&&!autoPaused;
+      autoplaySeconds.disabled=autoPlaying;
+    }
+    function pauseAutoplay(){
+      if(!autoPlaying)return;
+      autoPlaying=false;autoPaused=true;autoToken++;updateAutoControls();
+    }
+    function stopAutoplay(reset=true){
+      const wasActive=autoPlaying||autoPaused;
+      autoPlaying=false;autoPaused=false;autoToken++;
+      root.classList.remove('seq-loop-rewind');
+      updateAutoControls();
+      if(reset&&wasActive&&!disposed&&!exporting){
+        // Wait until a page in motion settles; don't interrupt the curl.
+        if(pageFlip.getState()==='read'){
+          pageFlip.turnToPage(0);turning=false;refresh(true);
+        }else{
+          const token=autoToken;
+          const retry=()=>{
+            if(disposed||token!==autoToken||exporting)return;
+            if(pageFlip.getState()==='read'){
+              pageFlip.turnToPage(0);turning=false;refresh(true);
+            }else setTimeout(retry,100);
+          };
+          setTimeout(retry,100);
+        }
+      }
+    }
+    async function autoWait(ms,token){
+      // Cancellation is checked frequently, so pause and close respond fast.
+      for(let remaining=ms;remaining>0;remaining-=100){
+        if(disposed||!autoPlaying||token!==autoToken||exporting)return false;
+        await new Promise(resolve=>setTimeout(resolve,Math.min(remaining,100)));
+      }
+      return !disposed&&autoPlaying&&token===autoToken&&!exporting;
+    }
+    async function autoLoop(token){
+      const collection=pageFlip.getPageCollection();
+      try{
+        while(autoPlaying&&token===autoToken&&!disposed&&!exporting){
+          if(!await autoWait(Math.max(2,Math.min(60,Number(autoplaySeconds.value)||5))*1000,token))break;
+          const before=collection.getCurrentSpreadIndex();
+          const finalSpread=collection.getSpreadIndexByPage(sheets.length-1);
+          if(before>=finalSpread){
+            // Fade between the back cover and the front cover instead of
+            // visibly jumping backwards through the whole book.
+            root.classList.add('seq-loop-rewind');
+            if(!await autoWait(180,token))break;
+            pauseAll(true);clearVideoLayer();
+            pageFlip.turnToPage(0);
+            turning=false;refresh(true);
+            if(!await autoWait(120,token))break;
+            root.classList.remove('seq-loop-rewind');
+            continue;
+          }
+          if(pageFlip.getState()!=='read'){
+            // Never issue another flip while paper is still moving.
+            const idleDeadline=Date.now()+6000;
+            while(pageFlip.getState()!=='read'&&Date.now()<idleDeadline){
+              if(!await autoWait(80,token))return;
+            }
+            if(pageFlip.getState()!=='read')throw Error('El lector no terminó de pasar la hoja.');
+          }
+          const expected=collection.getCurrentSpreadIndex()+1;
+          pageFlip.flipNext('bottom');
+          const deadline=Date.now()+6500;
+          let arrived=false;
+          while(Date.now()<deadline){
+            if(!await autoWait(80,token))return;
+            if(collection.getCurrentSpreadIndex()===expected&&pageFlip.getState()==='read'){
+              arrived=true;break;
+            }
+          }
+          if(!arrived)throw Error('No se pudo completar el paso automático de página.');
+          // Ensure the new animated page gets a chance to start in Safari.
+          refresh(true);
+        }
+      }catch(error){
+        console.error('[Sequential Lab] Auto-loop:',error);
+        const msg=document.createElement('div');
+        msg.className='seq-autoplay-warning';
+        msg.textContent='Se detuvo la reproducción automática: '+(error?.message||error);
+        root.appendChild(msg);
+        setTimeout(()=>msg.remove(),5000);
+        stopAutoplay(false);
+      }finally{
+        root.classList.remove('seq-loop-rewind');
+      }
+    }
+    autoplayButton.addEventListener('click',()=>{
+      if(exporting)return;
+      if(autoPlaying){pauseAutoplay();return;}
+      autoPlaying=true;autoPaused=false;autoToken++;
+      updateAutoControls();
+      autoTask=autoLoop(autoToken);
+    });
+    autoplayStop.addEventListener('click',()=>stopAutoplay(true));
+    updateAutoControls();
+
     // Automated screen capture of this reader tab. This works in Chromium
     // desktop browsers with getDisplayMedia + MediaRecorder. Neither page
     // content nor videos are uploaded to any server.
@@ -611,6 +739,7 @@
     }
     videoExportButton.addEventListener('click',()=>{
       if(exporting)return;
+      if(autoPlaying||autoPaused)stopAutoplay(false);
       exportError.hidden=true;exportDialog.hidden=false;
     });
     exportDialog.querySelector('[data-video-cancel]').addEventListener('click',()=>{exportDialog.hidden=true;});
@@ -620,7 +749,8 @@
     });
 
     function move(delta){
-      if(disposed)return;
+      if(disposed||exporting)return;
+      if(autoPlaying)pauseAutoplay();
       if(delta>0)pageFlip.flipNext('bottom');
       else pageFlip.flipPrev('bottom');
     }
@@ -643,7 +773,7 @@
     return{
       destroy(){
         if(disposed)return;
-        stopVideoExport();disposed=true;pauseAll(true);clearVideoLayer();
+        stopAutoplay(false);stopVideoExport();disposed=true;pauseAll(true);clearVideoLayer();
         window.removeEventListener('resize',onResize);
         document.removeEventListener('visibilitychange',onVisibility);
         document.removeEventListener('keydown',onKey);
