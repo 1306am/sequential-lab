@@ -257,6 +257,37 @@
         width:bounds.pageWidth,height:bounds.height
       };
     }
+    function readerVideoIssue(video,container,error){
+      if(!container.isConnected||disposed)return;
+      let issue=container.querySelector(':scope > .seq-reader-video-issue');
+      if(!issue){
+        issue=document.createElement('div');
+        issue.className='seq-reader-video-issue';
+        const label=document.createElement('span');issue.appendChild(label);
+        const retry=document.createElement('button');
+        retry.type='button';retry.textContent='▶ Reproducir video';
+        retry.onclick=()=>{
+          retry.disabled=true;
+          video.muted=true;
+          Promise.resolve(video.play()).then(()=>{
+            issue.remove();
+          }).catch(err=>{
+            retry.disabled=false;
+            label.textContent=err?.name==='NotAllowedError'
+              ?'Safari bloqueó la reproducción automática.'
+              :'Este video no puede reproducirse en el dispositivo. Se recomienda MP4 con códec H.264.';
+          });
+        };
+        issue.appendChild(retry);
+        container.appendChild(issue);
+      }
+      const code=video.error?.code;
+      issue.querySelector('span').textContent=code===3||code===4||error?.name==='NotSupportedError'
+        ?'MP4 incompatible o error de decodificación en este dispositivo. Exporta con H.264 (AVC).'
+        :error?.name==='NotAllowedError'
+          ?'Safari bloqueó la reproducción automática. Toca Reproducir.'
+          :'Este video no se ha podido reproducir. Toca Reproducir o comprueba su formato.';
+    }
     function drawVideoLayer(generation){
       if(disposed||turning||generation!==layerGeneration||!root.isConnected)return;
       const bySource=new Map();
@@ -274,12 +305,26 @@
         holder.appendChild(content);
         liveLayer.appendChild(holder);
         for(const video of holder.querySelectorAll('video')){
+          let hasPlayed=false;
+          video.addEventListener('playing',()=>{
+            hasPlayed=true;
+            holder.querySelector(':scope > .seq-reader-video-issue')?.remove();
+          });
+          video.addEventListener('error',()=>{
+            if(!disposed&&!turning&&generation===layerGeneration)
+              readerVideoIssue(video,holder);
+          });
           video.addEventListener('loadeddata',()=>{
-            if(!disposed&&!turning&&generation===layerGeneration)video.play().catch(()=>{});
+            if(!disposed&&!turning&&generation===layerGeneration)
+              Promise.resolve(video.play()).catch(error=>readerVideoIssue(video,holder,error));
           },{once:true});
-          // The reader button click is a user gesture and video is muted,
-          // so browsers can allow silent autoplay. Keep a retry on canplay.
-          video.play().catch(()=>{});
+          Promise.resolve(video.play()).catch(error=>{
+            if(!disposed&&!turning&&generation===layerGeneration)readerVideoIssue(video,holder,error);
+          });
+          setTimeout(()=>{
+            if(!disposed&&!turning&&generation===layerGeneration&&holder.isConnected&&!hasPlayed)
+              readerVideoIssue(video,holder);
+          },5000);
           if(!bySource.has(video.src))bySource.set(video.src,[]);
           bySource.get(video.src).push(video);
         }
