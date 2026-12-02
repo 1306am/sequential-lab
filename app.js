@@ -8,7 +8,79 @@ const getPage=()=>state.project.pages.find(p=>p.id===state.selectedId),getPanel=
 function toast(message,error=false){const t=$('#toast');t.textContent=message;t.classList.toggle('error',error);t.hidden=false;clearTimeout(state.toastTimer);state.toastTimer=setTimeout(()=>t.hidden=true,error?6200:3500);}
 function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}
 function dirty(){ $('#save-status').textContent='Cambios sin guardar · Local';}
-function makeMediaElement(mediaId,fit='contain',preview=true){const meta=state.project.media[mediaId],url=state.urls.get(mediaId);if(!meta||!url)return null;const el=document.createElement(meta.type==='video'?'video':'img');el.src=url;el.style.objectFit=fit;el.className='page-object';if(meta.type==='video'){el.muted=true;el.loop=true;el.playsInline=true;el.preload='metadata';el.autoplay=preview; if(preview)el.play().catch(()=>{});}return el;}
+/* Safari/iPad diagnostics: a .mp4 extension does not guarantee a playable codec.
+   Show decode/autoplay errors instead of silently rendering an empty page. */
+function mediaProblemText(video,error){
+  const code=video.error?.code;
+  if(code===3||code===4||error?.name==='NotSupportedError')
+    return 'Este dispositivo no puede reproducir el archivo. Exporta el MP4 con video H.264 (AVC), píxel YUV 4:2:0 de 8 bits y audio AAC opcional.';
+  if(code===2)return 'No se pudo cargar el video. Comprueba la conexión, el archivo y la memoria disponible.';
+  if(error?.name==='NotAllowedError')return 'Safari ha bloqueado la reproducción automática. Toca Reproducir para iniciarla.';
+  return 'El video no se está reproduciendo en este dispositivo. Toca Reproducir. Si vuelve a fallar, comprueba que el MP4 use H.264.';
+}
+function showVideoIssue(video,message){
+  if(!video.isConnected)return;
+  const parent=video.closest('.panel-inner')||video.closest('.editor-page');
+  if(!parent)return;
+  let hint=parent.querySelector(':scope > .seq-video-issue');
+  if(!hint){
+    hint=document.createElement('div');hint.className='seq-video-issue';
+    const text=document.createElement('p');hint.appendChild(text);
+    const retry=document.createElement('button');retry.type='button';retry.textContent='▶ Reproducir';hint.appendChild(retry);
+    retry.onclick=()=>{
+      retry.disabled=true;
+      video.muted=true;video.playsInline=true;
+      const playback=video.play();
+      Promise.resolve(playback).then(()=>{
+        hint.remove();
+      }).catch(error=>{
+        retry.disabled=false;
+        text.textContent=mediaProblemText(video,error);
+      });
+    };
+    parent.appendChild(hint);
+  }
+  hint.querySelector('p').textContent=message;
+  hint.querySelector('button').disabled=false;
+}
+function monitorPreviewVideo(video){
+  let started=false;
+  const clean=()=>{
+    started=true;
+    video.parentElement?.querySelector(':scope > .seq-video-issue')?.remove();
+  };
+  video.addEventListener('playing',clean);
+  video.addEventListener('error',()=>{
+    showVideoIssue(video,mediaProblemText(video));
+  });
+  // Wait until attached: Safari can reject play() on a detached element.
+  requestAnimationFrame(()=>{
+    if(!video.isConnected)return;
+    const promise=video.play();
+    if(promise&&promise.catch)promise.catch(error=>{
+      showVideoIssue(video,mediaProblemText(video,error));
+    });
+  });
+  setTimeout(()=>{
+    if(video.isConnected&&!started&&(video.paused||video.readyState<2)&&!video.error)
+      showVideoIssue(video,mediaProblemText(video));
+  },5000);
+}
+function makeMediaElement(mediaId,fit='contain',preview=true){
+  const meta=state.project.media[mediaId],url=state.urls.get(mediaId);
+  if(!meta||!url)return null;
+  const el=document.createElement(meta.type==='video'?'video':'img');
+  el.style.objectFit=fit;el.className='page-object';
+  if(meta.type==='video'){
+    el.muted=true;el.setAttribute('muted','');el.loop=true;
+    el.playsInline=true;el.setAttribute('playsinline','');
+    el.setAttribute('webkit-playsinline','');el.preload='auto';
+    el.autoplay=preview;
+    if(preview)monitorPreviewVideo(el);
+  }
+  el.src=url;
+  return el;
+}
 function numbersMap(){const map=new Map();let n=1;for(const p of state.project.pages){if(p.type==='cover'||p.type==='back')continue;map.set(p.id,n);n+=p.type==='spread'?2:1;}return map;}
 function renderCanvas(){const page=getPage();if(!page)return;const canvas=$('#editor-page'),region=$('.canvas-region');canvas.textContent='';const aspect=Number(state.project.ratio)*(page.type==='spread'?2:1),maxW=Math.max(200,region.clientWidth-65),maxH=Math.max(200,region.clientHeight-70);let w=Math.min(maxW, maxH*aspect,960),h=w/aspect;canvas.style.width=w+'px';canvas.style.height=h+'px';canvas.style.background=page.bg;
   if(page.mode==='full'){const media=makeMediaElement(page.mediaId);if(media){canvas.appendChild(media);}else{const empty=document.createElement('div');empty.className='panel-empty';empty.style.position='absolute';empty.style.inset='0';empty.style.gap='12px';empty.innerHTML='<span style="font-size:55px">▧</span><strong>Tu página comienza aquí</strong><small>Sube un archivo JPG, PNG o MP4 desde el panel derecho.</small>';canvas.appendChild(empty);}}
@@ -114,7 +186,7 @@ function renderInspector(){const p=getPage();if(!p)return;$('#page-type').value=
   const panel=getPanel();$('#panel-editor').hidden=p.mode!=='panels'||!panel;if(panel){for(const key of ['x','y','w','h'])$('#panel-'+key).value=Math.round(panel[key]);$('#panel-fit').value=panel.fit||'cover';$('#panel-file-name').textContent=state.project.media[panel.mediaId]?.name||'Ningún archivo';}
 }
 function renderAll(){const p=getPage();if(!p){state.selectedId=state.project.pages[0]?.id;state.selectedPanelId=null;}const page=getPage();$('#page-label').textContent=page?describePage(page,state.project.pages.indexOf(page)):'';renderPageList();renderCanvas();renderInspector();$('#selected-hint').textContent=page?.mode==='panels'?'Arrastra y redimensiona los paneles libremente':'Página completa · Imagen o video en loop';}
-async function attachFile(file,target){if(!file)return;if(!/^image\/(png|jpeg|webp|gif)$|^video\/(mp4|webm)$/.test(file.type)){toast('Formato no compatible. Usa PNG, JPG, WebP, GIF, MP4 o WebM.',true);return;}const id=uid();state.files.set(id,file);state.urls.set(id,URL.createObjectURL(file));state.project.media[id]={id,name:file.name,type:file.type.startsWith('video/')?'video':'image',mime:file.type,size:file.size};target.mediaId=id;dirty();renderAll();toast(file.type.startsWith('video/')?'Video cargado · se repetirá mientras la página sea visible':'Imagen cargada');}
+async function attachFile(file,target){if(!file)return;if(!/^image\/(png|jpeg|webp|gif)$|^video\/(mp4|webm)$/.test(file.type)){toast('Formato no compatible. Usa PNG, JPG, WebP, GIF, MP4 o WebM.',true);return;}const id=uid();state.files.set(id,file);state.urls.set(id,URL.createObjectURL(file));state.project.media[id]={id,name:file.name,type:file.type.startsWith('video/')?'video':'image',mime:file.type,size:file.size};target.mediaId=id;dirty();renderAll();toast(file.type.startsWith('video/')?'MP4 cargado · verificando reproducción en este navegador':'Imagen cargada');}
 // Import an entire PDF as self-contained images so readers and exports work unchanged.
 const pdfImportState={file:null,busy:false,controller:null};
 function openPdfImportDialog(file){
