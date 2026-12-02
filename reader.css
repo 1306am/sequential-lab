@@ -223,3 +223,7 @@
   .seq-autoplay-duration{font-size:9px}
   .seq-autoplay-duration input{width:42px;padding:6px 4px}
 }
+
+/* Sequential Lab 1.12 — visibly confirm endless comic replay cycles. */
+.seq-autoplay-status{font-size:10px;color:#bbed87;white-space:nowrap;letter-spacing:.01em;font-variant-numeric:tabular-nums}
+@media(max-width:600px){.seq-autoplay-status{font-size:9px}}
