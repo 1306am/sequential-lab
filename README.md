@@ -15,6 +15,12 @@ Editor y lector de cómics digitales para la materia de Ilustración y Narrativa
 - Proyecto editable `.seqlab` (ZIP sin compresión con `project.json` y archivos originales).
 - Exportación HTML ZIP independiente con `index.html`, lector y medios originales, apto para GitHub Pages.
 
+## Bucle infinito más estable — v1.12
+
+El lector ya no detiene el recorrido completo si una animación de hoja se queda bloqueada: avanza a la apertura esperada y continúa. El sistema cuenta las aperturas reales según orientación (una hoja en vertical; dos páginas en horizontal) y, tras mostrar la última, realiza una transición a la portada e inicia una nueva vuelta. El control muestra **↻ 1.ª vuelta**, **↻ 2.ª vuelta**, etc., para poder comprobar las repeticiones.
+
+La reproducción sigue siendo voluntaria y se puede pausar, continuar o detener desde el lector. El modo de exportación WebM/MP4 continúa siendo finito. Se incluye una prueba automática de regresión `tests/reader-loop.mjs` para comprobar múltiples vueltas con Chromium.
+
 ## Reproducción automática en bucle — v1.11
 
 En **Leer cómic** se agregó el botón **▶ Reproducir en loop** para exposiciones y presentaciones en pantalla. El lector pasa automáticamente de una apertura a otra, respeta la duración configurada por apertura (2–60 segundos, predeterminado 5), espera a que termine cada animación de paso de hoja y, después de la última apertura/contraportada, regresa a la portada con una transición breve. Repite el recorrido **sin límite** hasta que se pause o se detenga.
