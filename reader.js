@@ -442,12 +442,12 @@
         if(pageFlip.getState()==='read'){
           pageFlip.turnToPage(0);turning=false;refresh(true);
         }else{
-          const token=autoToken;
+          const token=autoToken,deadline=Date.now()+6000;
           const retry=()=>{
             if(disposed||token!==autoToken||exporting)return;
             if(pageFlip.getState()==='read'){
               pageFlip.turnToPage(0);turning=false;refresh(true);
-            }else setTimeout(retry,100);
+            }else if(Date.now()<deadline)setTimeout(retry,100);
           };
           setTimeout(retry,100);
         }
