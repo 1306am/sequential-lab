@@ -15,6 +15,18 @@ Editor y lector de cómics digitales para la materia de Ilustración y Narrativa
 - Proyecto editable `.seqlab` (ZIP sin compresión con `project.json` y archivos originales).
 - Exportación HTML ZIP independiente con `index.html`, lector y medios originales, apto para GitHub Pages.
 
+## Reproducción automática en bucle — v1.11
+
+En **Leer cómic** se agregó el botón **▶ Reproducir en loop** para exposiciones y presentaciones en pantalla. El lector pasa automáticamente de una apertura a otra, respeta la duración configurada por apertura (2–60 segundos, predeterminado 5), espera a que termine cada animación de paso de hoja y, después de la última apertura/contraportada, regresa a la portada con una transición breve. Repite el recorrido **sin límite** hasta que se pause o se detenga.
+
+- **⏸ Pausar:** detiene el avance y deja visible la página actual.
+- **▶ Continuar:** retoma desde donde se pausó.
+- **■ Detener:** termina la reproducción automática y vuelve a la portada.
+- El lector mantiene las animaciones MP4 en loop mientras la hoja esté abierta.
+- Funciona también en los lectores HTML independientes exportados a partir de esta versión.
+
+La exportación de video continúa generando archivos **finitos** y no se hace infinita: el bucle está pensado para reproducir el cómic en vivo desde el navegador. Volver a exportar los HTML anteriores para incorporar el control.
+
 ## Compatibilidad con Safari en iPad — v1.10
 
 Safari reproduce MP4 con video H.264 (AVC) de forma confiable, pero **MP4 es un contenedor** y un archivo puede utilizar otro códec o un perfil no compatible. En proyectos con muchas páginas y varios videos, también puede haber restricciones de memoria. Para maximizar la compatibilidad, exporta un MP4 con H.264, píxel **YUV 4:2:0 de 8 bits**, resolución 1080p o menor y audio AAC opcional (se reproduce silenciado en Sequential Lab). Si exportas con FFmpeg, usa `-c:v libx264 -pix_fmt yuv420p -movflags +faststart`.
