@@ -1,0 +1,34 @@
+name: Comic reader infinite-loop regression
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'reader.js'
+      - 'reader.css'
+      - 'vendor/page-flip.browser.js'
+      - 'tests/reader-loop.html'
+      - 'tests/reader-loop.mjs'
+      - '.github/workflows/test-reader-loop.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  loop-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save playwright@1.58.2
+      - run: npx playwright install chromium
+      - name: Verify JavaScript parses
+        run: node --check reader.js
+      - name: Run loop test in headless Chromium
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 > /tmp/seq-loop-http.log 2>&1 &
+          node tests/reader-loop.mjs
