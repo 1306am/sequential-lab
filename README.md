@@ -15,6 +15,14 @@ Editor y lector de cómics digitales para la materia de Ilustración y Narrativa
 - Proyecto editable `.seqlab` (ZIP sin compresión con `project.json` y archivos originales).
 - Exportación HTML ZIP independiente con `index.html`, lector y medios originales, apto para GitHub Pages.
 
+## Compatibilidad con Safari en iPad — v1.10
+
+Safari reproduce MP4 con video H.264 (AVC) de forma confiable, pero **MP4 es un contenedor** y un archivo puede utilizar otro códec o un perfil no compatible. En proyectos con muchas páginas y varios videos, también puede haber restricciones de memoria. Para maximizar la compatibilidad, exporta un MP4 con H.264, píxel **YUV 4:2:0 de 8 bits**, resolución 1080p o menor y audio AAC opcional (se reproduce silenciado en Sequential Lab). Si exportas con FFmpeg, usa `-c:v libx264 -pix_fmt yuv420p -movflags +faststart`.
+
+A partir de esta versión, el editor y el lector muestran un mensaje si el navegador rechaza o no inicia la reproducción y permiten tocar **Reproducir** manualmente, en lugar de mostrar una página blanca sin explicación. Los errores de códec requieren reexportar el MP4: JavaScript no puede instalar un decodificador en Safari. Los mensajes de diagnóstico no garantizan identificar un códec específico.
+
+**Prueba rápida:** abre el mismo MP4 directamente en Safari en el iPad. Si tampoco reproduce allí, reexporta el archivo como H.264. Si sí reproduce fuera de la web pero falla dentro del proyecto, prueba la reproducción manual, cierra otras pestañas y reduce el tamaño de los videos. Conserva el proyecto editable .seqlab antes de recargar la aplicación.
+
 ## Lector ampliado al tamaño de pantalla (v1.9)
 
 El modo **Leer cómic** utiliza casi todo el espacio disponible, en lugar de limitar el libro al 76% de la altura y reservar márgenes laterales grandes para las flechas. Los controles laterales se superponen discretamente en los extremos de la pantalla.
