@@ -180,3 +180,46 @@
  box-shadow:0 8px 25px rgba(0,0,0,.36)
 }
 .seq-reader-video-issue button{border:0;background:#bbed87;color:#192918;padding:8px 11px;border-radius:6px;font-weight:700;cursor:pointer}
+
+/* Sequential Lab 1.11 — autoplay loop for gallery/exhibition reading. */
+.seq-autoplay-controls{
+  position:absolute;left:180px;top:7px;z-index:2;
+  display:flex;align-items:center;gap:7px;font-size:11px;white-space:nowrap
+}
+.seq-autoplay-toggle,.seq-autoplay-stop{
+  border-radius:6px;border:1px solid #769d65;background:#314338;
+  color:#dbf7c8;font-size:11px;font-weight:700;cursor:pointer;
+  padding:9px 10px;white-space:nowrap
+}
+.seq-autoplay-toggle:hover,.seq-autoplay-stop:hover{background:#415945}
+.seq-autoplay-stop{padding:9px 11px;border-color:#617080;background:#293440;color:#f0f4f5}
+.seq-autoplay-duration{display:inline-flex;align-items:center;gap:7px;color:#aeb8c4;font-size:10px}
+.seq-autoplay-duration input{
+  width:48px;min-width:0;background:#202936;color:#fff;
+  border:1px solid #556571;border-radius:5px;padding:7px 5px;
+  font-size:11px;text-align:center
+}
+.seq-autoplay-controls [hidden]{display:none!important}
+.seq-autoplay-warning{
+  position:absolute;top:80px;left:50%;transform:translateX(-50%);
+  z-index:150;border:1px solid #dfb8a7;border-radius:8px;padding:10px 16px;
+  background:#3f2a2c;color:#fff;max-width:90%;font-size:12px;
+}
+.seq-reader.seq-loop-rewind .seq-curl-book,
+.seq-reader.seq-loop-rewind .seq-live-video-layer{
+  opacity:0!important;transition:opacity 160ms ease-in-out!important
+}
+.seq-reader .seq-curl-book,.seq-reader .seq-live-video-layer{transition:opacity 180ms ease-in-out}
+@media(max-width:1100px){
+  .seq-reader{--seq-reader-foot:76px}
+  .seq-autoplay-controls{left:9px;top:auto;bottom:5px}
+  .seq-export-video-trigger,.seq-fs{top:2px}
+  .seq-reader-bottom>span:nth-child(2){display:none}
+}
+@media(max-width:600px){
+  .seq-reader{--seq-reader-foot:84px}
+  .seq-autoplay-controls{left:5px;right:5px;justify-content:center}
+  .seq-autoplay-toggle{padding:7px 8px;font-size:10px}
+  .seq-autoplay-duration{font-size:9px}
+  .seq-autoplay-duration input{width:42px;padding:6px 4px}
+}
