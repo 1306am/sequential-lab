@@ -421,12 +421,19 @@
 
     // An infinite slideshow for classroom exhibitions; it only changes the
     // reader's page position. Exported video files remain finite recordings.
-    let autoPlaying=false,autoPaused=false,autoToken=0,autoTask=null;
+    let autoPlaying=false,autoPaused=false,autoToken=0,autoTask=null,completedLoops=0;
+    const autoplayStatus=document.createElement('span');
+    autoplayStatus.className='seq-autoplay-status';
+    autoplayStatus.setAttribute('aria-live','off');
+    autoplayControls.appendChild(autoplayStatus);
     function updateAutoControls(){
       autoplayButton.textContent=autoPlaying?'⏸ Pausar':autoPaused?'▶ Continuar':'▶ Reproducir en loop';
       autoplayButton.setAttribute('aria-label',autoPlaying?'Pausar recorrido automático':autoPaused?'Continuar recorrido automático':'Iniciar recorrido automático infinito');
       autoplayStop.hidden=!autoPlaying&&!autoPaused;
       autoplaySeconds.disabled=autoPlaying;
+      autoplayStatus.textContent=autoPlaying||autoPaused
+        ?'↻ '+(completedLoops+1)+'.ª vuelta'
+        :'';
     }
     function pauseAutoplay(){
       if(!autoPlaying)return;
@@ -435,6 +442,7 @@
     function stopAutoplay(reset=true){
       const wasActive=autoPlaying||autoPaused;
       autoPlaying=false;autoPaused=false;autoToken++;
+      completedLoops=0;
       root.classList.remove('seq-loop-rewind');
       updateAutoControls();
       if(reset&&wasActive&&!disposed&&!exporting){
@@ -461,52 +469,98 @@
       }
       return !disposed&&autoPlaying&&token===autoToken&&!exporting;
     }
+    function actualSpreadStarts(collection){
+      // Using the library's current orientation is essential: a desktop
+      // opening contains two pages, while iPad portrait contains just one.
+      const starts=[];
+      for(let physicalIndex=0;physicalIndex<sheets.length;physicalIndex++){
+        const spread=collection.getSpreadIndexByPage(physicalIndex);
+        if(Number.isInteger(spread)&&starts[spread]===undefined)
+          starts[spread]=physicalIndex;
+      }
+      return starts.filter(index=>Number.isInteger(index));
+    }
+    async function rewindToCover(token){
+      root.classList.add('seq-loop-rewind');
+      if(!await autoWait(220,token))return false;
+      pauseAll(true);
+      clearVideoLayer();
+      const collection=pageFlip.getPageCollection();
+      // The cover reset is immediate and does not perform a backwards flip.
+      // This deliberately avoids forcing dozens of reverse turns.
+      pageFlip.turnToPage(0);
+      if(collection.getCurrentSpreadIndex()!==0)collection.show(0);
+      turning=false;
+      refresh(true);
+      if(!await autoWait(260,token))return false;
+      root.classList.remove('seq-loop-rewind');
+      completedLoops++;
+      updateAutoControls();
+      return true;
+    }
     async function autoLoop(token){
       const collection=pageFlip.getPageCollection();
       try{
         while(autoPlaying&&token===autoToken&&!disposed&&!exporting){
-          if(!await autoWait(Math.max(2,Math.min(60,Number(autoplaySeconds.value)||5))*1000,token))break;
-          const before=collection.getCurrentSpreadIndex();
-          const finalSpread=collection.getSpreadIndexByPage(sheets.length-1);
-          if(before>=finalSpread){
-            // Fade between the back cover and the front cover instead of
-            // visibly jumping backwards through the whole book.
-            root.classList.add('seq-loop-rewind');
-            if(!await autoWait(180,token))break;
-            pauseAll(true);clearVideoLayer();
-            pageFlip.turnToPage(0);
+          // Recompute the spread map every iteration, since rotating an
+          // iPad changes landscape double pages into portrait single pages.
+          const starts=actualSpreadStarts(collection);
+          if(!starts.length)throw Error('No hay páginas que reproducir.');
+          const lastSpread=starts.length-1;
+          let current=collection.getCurrentSpreadIndex();
+          if(!Number.isInteger(current)||current<0||current>lastSpread){
+            pageFlip.turnToPage(starts[0]);
+            current=collection.getCurrentSpreadIndex();
             turning=false;refresh(true);
-            if(!await autoWait(120,token))break;
-            root.classList.remove('seq-loop-rewind');
+          }
+          const dwell=Math.max(2,Math.min(60,Number(autoplaySeconds.value)||5))*1000;
+          if(!await autoWait(dwell,token))break;
+          if(current>=lastSpread){
+            if(!await rewindToCover(token))break;
             continue;
           }
+          const target=current+1;
           if(pageFlip.getState()!=='read'){
-            // Never issue another flip while paper is still moving.
-            const idleDeadline=Date.now()+6000;
+            const idleDeadline=Date.now()+3800;
             while(pageFlip.getState()!=='read'&&Date.now()<idleDeadline){
               if(!await autoWait(80,token))return;
             }
-            if(pageFlip.getState()!=='read')throw Error('El lector no terminó de pasar la hoja.');
           }
-          const expected=collection.getCurrentSpreadIndex()+1;
+          if(!autoPlaying||token!==autoToken||disposed)return;
+          // A slow or interrupted curl must never permanently kill the loop.
+          // Reset the engine to the expected opening if it cannot finish.
+          if(pageFlip.getState()!=='read'){
+            pageFlip.turnToPage(starts[target]);
+            turning=false;refresh(true);
+            continue;
+          }
           pageFlip.flipNext('bottom');
-          const deadline=Date.now()+6500;
-          let arrived=false;
+          const deadline=Date.now()+5000;
+          let advanced=false;
           while(Date.now()<deadline){
             if(!await autoWait(80,token))return;
-            if(collection.getCurrentSpreadIndex()===expected&&pageFlip.getState()==='read'){
-              arrived=true;break;
+            const currentSpread=collection.getCurrentSpreadIndex();
+            if(currentSpread===target&&pageFlip.getState()==='read'){
+              advanced=true;
+              break;
             }
+            if(currentSpread>target)break;
           }
-          if(!arrived)throw Error('No se pudo completar el paso automático de página.');
-          // Ensure the new animated page gets a chance to start in Safari.
+          if(!advanced){
+            // Fallback: a missed animation becomes a direct page change,
+            // not a broken playback session. Every opening still gets
+            // its full display time in the next iteration.
+            pageFlip.turnToPage(starts[target]);
+            if(collection.getCurrentSpreadIndex()!==target)collection.show(starts[target]);
+            turning=false;
+          }
           refresh(true);
         }
       }catch(error){
-        console.error('[Sequential Lab] Auto-loop:',error);
+        console.error('[Sequential Lab] Loop reader:',error);
         const msg=document.createElement('div');
         msg.className='seq-autoplay-warning';
-        msg.textContent='Se detuvo la reproducción automática: '+(error?.message||error);
+        msg.textContent='Se interrumpió el recorrido: '+(error?.message||error);
         root.appendChild(msg);
         setTimeout(()=>msg.remove(),5000);
         stopAutoplay(false);
