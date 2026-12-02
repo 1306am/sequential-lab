@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sequential Lab – Loop regression</title>
+<link rel="stylesheet" href="../reader.css">
+<style>body{margin:0;background:#080b11}#test-reader{position:fixed;inset:0}</style>
+</head>
+<body>
+<div id="test-reader"></div>
+<script src="../vendor/page-flip.browser.js"></script>
+<script src="../reader.js"></script>
+<script>
+window.addEventListener('load',()=>{
+  const page=(id,type,bg)=>({id,type,mode:'full',mediaId:null,panels:[],bg,hideNumber:false});
+  const project={
+    version:1,title:'Loop Regression Test',ratio:.75,numbering:'none',direction:'ltr',media:{},
+    pages:[
+      page('cover','cover','#e7ad84'),
+      page('intro','page','#c3e0ef'),
+      page('chapter','page','#eee1aa'),
+      page('ending','page','#cde4bd'),
+      page('back','back','#afbedc')
+    ]
+  };
+  window.__loopReader=SequentialReader.mount(document.querySelector('#test-reader'),project,{});
+});
+</script>
+</body>
+</html>
