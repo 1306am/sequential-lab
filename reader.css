@@ -169,3 +169,14 @@
   .seq-reader .seq-nav.next{right:2px}
   .seq-reader-brand{display:none}
 }
+
+/* Sequential Lab 2.0: iPad fallback when a browser cannot decode an MP4. */
+.seq-reader-video-issue{
+ position:absolute;z-index:10;top:50%;left:5%;right:5%;transform:translateY(-50%);
+ display:flex;flex-direction:column;align-items:center;gap:10px;
+ padding:13px;background:rgba(22,30,38,.94);color:#fff;
+ border:1px solid #abbccc;border-radius:8px;text-align:center;
+ pointer-events:auto;font-size:12px;line-height:1.55;
+ box-shadow:0 8px 25px rgba(0,0,0,.36)
+}
+.seq-reader-video-issue button{border:0;background:#bbed87;color:#192918;padding:8px 11px;border-radius:6px;font-weight:700;cursor:pointer}
